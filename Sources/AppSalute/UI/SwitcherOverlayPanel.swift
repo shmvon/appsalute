@@ -11,6 +11,8 @@ enum SwitcherLayout {
     static let windowRowSpacing: CGFloat = 5
     /// Rows beyond this scroll inside the window list.
     static let maxVisibleWindowRows = 7
+    /// Outline for unselected inner containers (no fill, so they don't read as boxes in a box).
+    static let innerOutline = Color.primary.opacity(0.08)
 }
 
 /// Main visual overlay showing the running applications and selected app's window titles.
@@ -116,11 +118,15 @@ public struct SwitcherOverlayView: View {
         .padding(.horizontal, 16)
         .background(
             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(isArmed ? Color.red.opacity(0.85) : (isFocused ? Color.accentColor : Color.primary.opacity(0.08)))
+                .fill(isArmed ? Color.red.opacity(0.85) : (isFocused ? Color.accentColor : Color.clear))
         )
         .overlay(
+            // Unfocused: subtle outline only, no fill, to avoid a box-in-box look
             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .stroke(isFocused && !isArmed ? Color.accentColor : Color.clear, lineWidth: 2)
+                .strokeBorder(
+                    isArmed ? Color.clear : (isFocused ? Color.accentColor : SwitcherLayout.innerOutline),
+                    lineWidth: isFocused ? 2 : 1
+                )
         )
         .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         .onTapGesture {
@@ -171,11 +177,14 @@ public struct SwitcherOverlayView: View {
         .padding(.horizontal, 8)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(isAppSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.06))
+                .fill(isAppSelected ? Color.accentColor.opacity(0.2) : Color.clear)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(isAppSelected ? Color.accentColor : Color.clear, lineWidth: 2)
+                .strokeBorder(
+                    isAppSelected ? Color.accentColor : SwitcherLayout.innerOutline,
+                    lineWidth: isAppSelected ? 2 : 1
+                )
         )
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onTapGesture {
@@ -211,9 +220,7 @@ public struct SwitcherOverlayView: View {
                     .font(.system(size: 15, weight: .regular))
                     .foregroundStyle(.secondary)
                     .padding(13)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 11).fill(Color.primary.opacity(0.06)))
-            } else {
+                    .frame(maxWidth: .infinity, alignment: .leading)            } else {
                 let rowCount = min(appItem.windows.count, SwitcherLayout.maxVisibleWindowRows)
                 let listHeight = CGFloat(rowCount) * SwitcherLayout.windowRowHeight
                     + CGFloat(max(rowCount - 1, 0)) * SwitcherLayout.windowRowSpacing
@@ -236,10 +243,6 @@ public struct SwitcherOverlayView: View {
             }
         }
         .padding(13)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.primary.opacity(0.08))
-        )
     }
 
     @ViewBuilder
