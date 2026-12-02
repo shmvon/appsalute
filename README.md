@@ -8,7 +8,7 @@ A keyboard-first app and window switcher for macOS, in the spirit of Cmd-Tab, wi
 - **Window list per app:** see every window of the selected app, including windows on other desktops, minimized windows and empty ones (open dialogs, new tabs, untitled documents).
 - **Act on single windows:** raise or close one window without touching the rest of the app.
 - **Close all inactive apps:** quits hidden or minimized apps that have no real window, after a confirmation step. Excluded apps and Finder are never closed.
-- **Keyboard and mouse:** click to select, double-click to open.
+- **Keyboard and mouse:** click to select, double-click to open, drag the panel's background to move it (the position is remembered).
 - **Configurable shortcut**, excluded apps, and launch at login, all from the menu bar.
 
 ## Keyboard shortcuts
@@ -35,10 +35,20 @@ Releasing the modifier keys opens the selection, unless "Confirm selection with 
 ## Build
 
 ```bash
-./build_app.sh
+bash build.sh
 ```
 
-The script compiles the sources with `swiftc`, packages `AppSalute.app` and code-signs it. Options: `--suffix computer|none|NAME`, `--install` (copy to `/Applications`) and `--clean`.
+A dialog asks for a name suffix and the install location. The defaults (no suffix, install into `/Applications`) give `/Applications/AppSalute.app`; press `Return` to accept them.
+
+| Command | Result |
+| --- | --- |
+| `bash build.sh --no-dialog` | `AppSalute.app` into `/Applications`, no questions |
+| `bash build.sh --here` | Into the project folder instead |
+| `bash build.sh --suffix NAME` | `AppSalute_NAME.app` |
+| `bash build.sh --zip` | Also `dist/AppSalute-<version>.zip` |
+| `bash build.sh --clean` | Flush the build cache first |
+
+The script works from any folder and builds incrementally with SwiftPM in `/private/tmp/AppSalute_build`. It uses the newest macOS SDK that can build on the Mac and falls back to an older one when only the Command Line Tools are installed. A running AppSalute is quit before it is replaced and reopened afterwards. The version comes from `VERSION`, the build number from the commit count.
 
 ### Keep the Accessibility permission across rebuilds
 
@@ -46,9 +56,9 @@ Ad-hoc signed apps get a new signature on every build, and macOS then drops the 
 
 1. Open Keychain Access → Certificate Assistant → Create a Certificate…
 2. Name it `AppSalute Dev`, set Identity Type to *Self-Signed Root* and Certificate Type to *Code Signing*.
-3. Open the new certificate, expand *Trust* and set *Code Signing* to *Always Trust*.
+3. Build again, then remove the old AppSalute entry in System Settings → Privacy & Security → Accessibility (or run `tccutil reset Accessibility com.sem.AppSalute`) and grant the permission once more. Later builds keep it.
 
-You can also pass your own identity with `SIGN_IDENTITY="..." ./build_app.sh`.
+The certificate does not need to be trusted. You can also pass your own identity with `SIGN_IDENTITY="..." bash build.sh`.
 
 ## Logs
 

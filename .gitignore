@@ -25,3 +25,4 @@ xcuserdata/
 # Private workspace material lives in the outer (private) repo
 /.project/
 /skills/
+/dist/

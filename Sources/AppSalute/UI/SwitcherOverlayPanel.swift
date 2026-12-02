@@ -61,6 +61,12 @@ public struct SwitcherOverlayView: View {
             }
         }
         .padding(32)
+        // Empty areas of the panel drag it; tiles and rows keep their own clicks
+        .background(WindowDragArea {
+            EventTapManager.shared.isPinnedByNavigation = true   // releasing the modifiers mustn't commit mid-drag
+        } onDragEnd: {
+            SwitcherPanel.shared.didFinishDrag()
+        })
         .background(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(.thinMaterial)
@@ -302,6 +308,29 @@ public struct SwitcherOverlayView: View {
     }
 }
 
+/// A transparent AppKit view that moves its window when dragged, placed behind the overlay's content.
+/// `performDrag(with:)` returns when the mouse is released, so `onDragEnd` runs after the move.
+struct WindowDragArea: NSViewRepresentable {
+    var onDragStart: () -> Void = {}
+    var onDragEnd: () -> Void = {}
+
+    final class DragView: NSView {
+        var onDragStart: () -> Void = {}
+        var onDragEnd: () -> Void = {}
+        override func mouseDown(with event: NSEvent) {
+            onDragStart()
+            window?.performDrag(with: event)
+            onDragEnd()
+        }
+    }
+
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ nsView: DragView, context: Context) {
+        nsView.onDragStart = onDragStart
+        nsView.onDragEnd = onDragEnd
+    }
+}
+
 /// Floating Non-Activating NSPanel to display the switcher on the active display.
 public final class SwitcherPanel: NSPanel {
     public static let shared = SwitcherPanel()
@@ -313,6 +342,8 @@ public final class SwitcherPanel: NSPanel {
     private let measuringController = NSHostingController(rootView: SwitcherOverlayView())
     /// Top edge kept fixed while the panel resizes, so the app row doesn't jump between apps.
     private var anchoredTop: CGFloat?
+    /// Where the user dragged the panel: its horizontal center and top edge, kept across launches.
+    private static let savedPositionKey = "AppSalute_PanelTopCenter"
 
     private init() {
         super.init(
@@ -378,6 +409,25 @@ public final class SwitcherPanel: NSPanel {
         guard isInteractive else { return }
         orderFrontRegardless()
         makeKey()
+    }
+
+    /// Called after the user dragged the panel: later resizes keep the new top edge, and the next
+    /// time the switcher opens it appears at the same place.
+    func didFinishDrag() {
+        anchoredTop = frame.maxY
+        UserDefaults.standard.set([frame.midX, frame.maxY], forKey: Self.savedPositionKey)
+        refocusPanel()
+    }
+
+    /// The saved top-center point, if it still lies on a connected screen (a display may be unplugged).
+    private func savedTopCenter() -> (point: NSPoint, screen: NSScreen)? {
+        guard let values = UserDefaults.standard.array(forKey: Self.savedPositionKey) as? [Double],
+              values.count == 2 else { return nil }
+        let point = NSPoint(x: values[0], y: values[1])
+        // The top edge itself lies just outside visibleFrame when dragged to the top; test a point below it
+        let probe = NSPoint(x: point.x, y: point.y - 1)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(probe) }) else { return nil }
+        return (point, screen)
     }
 
     /// Commits the current selection and closes the switcher, e.g. after a double click.
@@ -527,15 +577,22 @@ public final class SwitcherPanel: NSPanel {
             orderFrontRegardless()
             return
         }
-        guard let screen = NSScreen.main else { return }
+        let saved = savedTopCenter()
+        guard let screen = saved?.screen ?? NSScreen.main else { return }
         let screenRect = screen.visibleFrame
 
-        // Center on the active screen at the height the content needs; later resizes keep the top edge fixed.
+        // At the dragged position if there is one, else centered on the active screen, at the height the
+        // content needs; later resizes keep the top edge fixed.
         let panelSize = NSSize(width: SwitcherLayout.panelWidth, height: contentHeight(maxHeight: screenRect.height))
-        let origin = NSPoint(
+        var origin = NSPoint(
             x: screenRect.midX - (panelSize.width / 2),
             y: screenRect.midY - (panelSize.height / 2)
         )
+        if let topCenter = saved?.point {
+            // Keep the whole panel on screen when the content is taller than it was when dragged
+            let top = min(max(topCenter.y, screenRect.minY + panelSize.height), screenRect.maxY)
+            origin = NSPoint(x: topCenter.x - panelSize.width / 2, y: top - panelSize.height)
+        }
         anchoredTop = origin.y + panelSize.height
         setFrame(NSRect(origin: origin, size: panelSize), display: true)
         orderFrontRegardless()
